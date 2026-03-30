@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DocVault — SOP & Document Manager</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Mono:wght@400;500&family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0e11;
+    --surface: #18181d;
+    --surface2: #222229;
+    --border: #2e2e38;
+    --accent: #e8c97e;
+    --accent2: #7e9ee8;
+    --danger: #e87e7e;
+    --text: #f0efe8;
+    --text-muted: #8a8a9a;
+    --sop-tag: #7ef0c4;
+    --doc-tag: #c47ef0;
+    --font-display: 'Instrument Serif', serif;
+    --font-body: 'Geist', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+    --radius: 10px;
+    --shadow: 0 4px 32px rgba(0,0,0,0.4);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font-body); min-height: 100vh; display: flex; flex-direction: column; }
+
+  /* ── Topbar ── */
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 0 24px; height: 56px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100; }
+  .logo { font-family: var(--font-display); font-size: 1.3rem; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+  .logo span { color: var(--text-muted); font-size: 0.78rem; font-family: var(--font-mono); }
+  .topbar-right { display: flex; gap: 8px; align-items: center; }
+  .api-status { font-family: var(--font-mono); font-size: 0.72rem; padding: 3px 8px; border-radius: 20px; border: 1px solid var(--border); }
+  .api-status.online { color: var(--sop-tag); border-color: rgba(126,240,196,0.3); }
+  .api-status.offline { color: var(--danger); border-color: rgba(232,126,126,0.3); }
+  .api-status.checking { color: var(--text-muted); }
+
+  /* ── Buttons ── */
+  .btn { padding: 7px 14px; border-radius: var(--radius); font-family: var(--font-body); font-size: 0.82rem; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: var(--surface2); color: var(--text); transition: all 0.15s; display: flex; align-items: center; gap: 6px; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-primary { background: var(--accent); color: #0e0e11; border-color: var(--accent); font-weight: 600; }
+  .btn-primary:hover { background: #f5d98e; border-color: #f5d98e; color: #0e0e11; }
+  .btn-danger { border-color: var(--danger); color: var(--danger); }
+  .btn-danger:hover { background: rgba(232,126,126,0.1); }
+  .btn-small { padding: 4px 10px; font-size: 0.77rem; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ── Layout ── */
+  .layout { display: flex; flex: 1; overflow: hidden; height: calc(100vh - 56px); }
+
+  /* ── Sidebar ── */
+  .sidebar { width: 256px; min-width: 256px; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+  .sidebar-search { padding: 12px; border-bottom: 1px solid var(--border); }
+  .search-wrap { position: relative; }
+  .search-input { width: 100%; padding: 8px 10px 8px 30px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: var(--font-body); font-size: 0.82rem; outline: none; transition: border-color 0.15s; }
+  .search-input:focus { border-color: var(--accent); }
+  .search-icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.8rem; pointer-events: none; }
+  .sidebar-filters { padding: 8px 12px; display: flex; gap: 5px; border-bottom: 1px solid var(--border); }
+  .filter-chip { padding: 3px 10px; border-radius: 20px; font-size: 0.72rem; font-family: var(--font-mono); cursor: pointer; border: 1px solid var(--border); background: none; color: var(--text-muted); transition: all 0.15s; }
+  .filter-chip.active { background: var(--accent); color: #0e0e11; border-color: var(--accent); font-weight: 600; }
+  .filter-chip.sop { border-color: var(--sop-tag); color: var(--sop-tag); }
+  .filter-chip.sop.active { background: var(--sop-tag); color: #0e0e11; border-color: var(--sop-tag); }
+  .filter-chip.doc { border-color: var(--doc-tag); color: var(--doc-tag); }
+  .filter-chip.doc.active { background: var(--doc-tag); color: #0e0e11; border-color: var(--doc-tag); }
+  .doc-list { flex: 1; overflow-y: auto; padding: 6px; }
+  .doc-list::-webkit-scrollbar { width: 3px; }
+  .doc-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  .doc-item { padding: 10px 11px; border-radius: 8px; cursor: pointer; transition: background 0.1s; border: 1px solid transparent; margin-bottom: 2px; }
+  .doc-item:hover { background: var(--surface2); }
+  .doc-item.active { background: var(--surface2); border-color: var(--border); }
+  .doc-item-title { font-size: 0.85rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+  .doc-item-meta { display: flex; align-items: center; gap: 6px; }
+  .tag { font-family: var(--font-mono); font-size: 0.66rem; padding: 2px 5px; border-radius: 4px; font-weight: 500; }
+  .tag.sop { background: rgba(126,240,196,0.1); color: var(--sop-tag); border: 1px solid rgba(126,240,196,0.2); }
+  .tag.doc { background: rgba(196,126,240,0.1); color: var(--doc-tag); border: 1px solid rgba(196,126,240,0.2); }
+  .doc-date { font-size: 0.68rem; color: var(--text-muted); font-family: var(--font-mono); }
+  .empty-sidebar { text-align: center; padding: 36px 16px; color: var(--text-muted); font-size: 0.82rem; line-height: 1.6; }
+
+  /* ── Main ── */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ── Welcome ── */
+  .welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 40px; text-align: center; }
+  .welcome-title { font-family: var(--font-display); font-size: 2.4rem; line-height: 1.1; }
+  .welcome-title em { color: var(--accent); font-style: italic; }
+  .welcome-sub { color: var(--text-muted); max-width: 400px; line-height: 1.6; font-size: 0.92rem; }
+  .welcome-actions { display: flex; gap: 10px; margin-top: 6px; }
+  .welcome-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; max-width: 500px; margin-top: 14px; }
+  .welcome-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; text-align: left; }
+  .welcome-card-icon { font-size: 1.4rem; margin-bottom: 6px; }
+  .welcome-card-title { font-size: 0.8rem; font-weight: 600; margin-bottom: 3px; }
+  .welcome-card-desc { font-size: 0.72rem; color: var(--text-muted); line-height: 1.5; }
+
+  /* ── Editor ── */
+  .editor-wrap { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .editor-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 9px 18px; border-bottom: 1px solid var(--border); background: var(--surface); gap: 10px; flex-wrap: wrap; }
+  .editor-toolbar-left { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+  .editor-toolbar-right { display: flex; gap: 7px; }
+  .title-input { background: none; border: none; color: var(--text); font-family: var(--font-display); font-size: 1.2rem; outline: none; flex: 1; min-width: 0; }
+  .title-input::placeholder { color: var(--text-muted); }
+  .type-select { background: var(--surface2); border: 1px solid var(--border); border-radius: 7px; color: var(--text); font-family: var(--font-mono); font-size: 0.73rem; padding: 4px 9px; outline: none; cursor: pointer; }
+  .type-select:focus { border-color: var(--accent); }
+
+  .format-bar { padding: 5px 14px; border-bottom: 1px solid var(--border); display: flex; gap: 1px; background: var(--surface); flex-wrap: wrap; align-items: center; }
+  .fmt-btn { padding: 4px 8px; background: none; border: none; color: var(--text-muted); cursor: pointer; border-radius: 5px; font-size: 0.78rem; font-family: var(--font-mono); transition: all 0.1s; white-space: nowrap; }
+  .fmt-btn:hover { background: var(--surface2); color: var(--text); }
+  .fmt-sep { width: 1px; background: var(--border); height: 16px; margin: 0 3px; }
+
+  .editor-body { flex: 1; overflow-y: auto; padding: 28px 44px; }
+  .editor-body::-webkit-scrollbar { width: 4px; }
+  .editor-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  #editor { width: 100%; max-width: 760px; margin: 0 auto; min-height: 100%; background: none; border: none; color: var(--text); font-family: var(--font-body); font-size: 0.94rem; line-height: 1.75; outline: none; resize: none; caret-color: var(--accent); }
+  #editor::placeholder { color: var(--text-muted); font-style: italic; }
+  #editor h1, #editor h2, #editor h3 { font-family: var(--font-display); }
+
+  .status-bar { padding: 5px 18px; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 14px; background: var(--surface); font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-muted); }
+  .status-saved { color: var(--sop-tag); }
+  .status-unsaved { color: var(--accent); }
+  .status-saving { color: var(--accent2); }
+  .ver-badge { background: var(--surface2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; }
+
+  /* ── Modal ── */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: flex; align-items: center; justify-content: center; z-index: 200; backdrop-filter: blur(4px); animation: fadeIn 0.15s; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 26px; width: 400px; max-width: 94vw; box-shadow: var(--shadow); animation: slideUp 0.18s; }
+  .modal-title { font-family: var(--font-display); font-size: 1.25rem; margin-bottom: 16px; }
+  .form-group { margin-bottom: 12px; }
+  .form-label { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 4px; display: block; font-family: var(--font-mono); letter-spacing: 0.05em; }
+  .form-input, .form-select { width: 100%; padding: 8px 11px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: var(--font-body); font-size: 0.86rem; outline: none; transition: border-color 0.15s; }
+  .form-input:focus, .form-select:focus { border-color: var(--accent); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideUp { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* ── Toast ── */
+  .toast-container { position: fixed; bottom: 18px; right: 18px; display: flex; flex-direction: column; gap: 7px; z-index: 300; }
+  .toast { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 9px 14px; font-size: 0.8rem; color: var(--text); box-shadow: var(--shadow); animation: slideUp 0.18s; display: flex; align-items: center; gap: 7px; }
+  .toast.success { border-color: var(--sop-tag); }
+  .toast.error { border-color: var(--danger); }
+  .toast.info { border-color: var(--accent2); }
+
+  /* ── Loading ── */
+  .loading-bar { height: 2px; background: linear-gradient(90deg, var(--accent), var(--accent2)); position: fixed; top: 0; left: 0; width: 0; transition: width 0.3s; z-index: 500; }
+  .loading-bar.active { width: 70%; }
+  .loading-bar.done { width: 100%; opacity: 0; transition: width 0.2s, opacity 0.3s 0.2s; }
+
+  .hidden { display: none !important; }
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="loading-bar" id="loadingBar"></div>
+
+<!-- Topbar -->
+<header class="topbar">
+  <div class="logo">📁 DocVault <span>MySQL + Prisma</span></div>
+  <div class="topbar-right">
+    <div class="api-status checking" id="apiStatus">⬤ checking…</div>
+    <button class="btn" onclick="openNewModal('doc')">＋ Doc</button>
+    <button class="btn btn-primary" onclick="openNewModal('sop')">＋ SOP</button>
+  </div>
+</header>
+
+<!-- Layout -->
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-search">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input class="search-input" id="searchInput" placeholder="Search docs…" oninput="handleSearch()">
+      </div>
+    </div>
+    <div class="sidebar-filters">
+      <button class="filter-chip active" onclick="setFilter('all',this)">All</button>
+      <button class="filter-chip sop" onclick="setFilter('sop',this)">SOP</button>
+      <button class="filter-chip doc" onclick="setFilter('doc',this)">Doc</button>
+    </div>
+    <div class="doc-list" id="docList"><div class="empty-sidebar"><div class="spinner"></div><br>Loading…</div></div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main" id="mainPanel">
+    <!-- Welcome -->
+    <div class="welcome" id="welcomeState">
+      <div class="welcome-title">Your <em>docs</em> &<br>SOPs, in MySQL.</div>
+      <p class="welcome-sub">Create and manage documents and SOPs. All stored in your MySQL database via Prisma.</p>
+      <div class="welcome-actions">
+        <button class="btn" onclick="openNewModal('doc')">＋ New Document</button>
+        <button class="btn btn-primary" onclick="openNewModal('sop')">＋ New SOP</button>
+      </div>
+      <div class="welcome-grid">
+        <div class="welcome-card"><div class="welcome-card-icon">📄</div><div class="welcome-card-title">Documents</div><div class="welcome-card-desc">Notes, memos, policies</div></div>
+        <div class="welcome-card"><div class="welcome-card-icon">📋</div><div class="welcome-card-title">SOPs</div><div class="welcome-card-desc">Step-by-step procedures</div></div>
+        <div class="welcome-card"><div class="welcome-card-icon">🗄️</div><div class="welcome-card-title">MySQL DB</div><div class="welcome-card-desc">Stored via Prisma ORM</div></div>
+      </div>
+    </div>
+
+    <!-- Editor -->
+    <div class="editor-wrap hidden" id="editorState">
+      <div class="editor-toolbar">
+        <div class="editor-toolbar-left">
+          <input class="title-input" id="docTitle" placeholder="Untitled…" oninput="markUnsaved()">
+          <select class="type-select" id="docType" onchange="markUnsaved()">
+            <option value="doc">📄 Doc</option>
+            <option value="sop">📋 SOP</option>
+          </select>
+        </div>
+        <div class="editor-toolbar-right">
+          <button class="btn btn-small btn-danger" onclick="deleteCurrentDoc()">🗑</button>
+          <button class="btn btn-small btn-primary" id="saveBtn" onclick="saveCurrentDoc()">💾 Save</button>
+        </div>
+      </div>
+      <div class="format-bar">
+        <button class="fmt-btn" onclick="fmt('bold')"><b>B</b></button>
+        <button class="fmt-btn" onclick="fmt('italic')"><i>I</i></button>
+        <button class="fmt-btn" onclick="fmt('underline')"><u>U</u></button>
+        <div class="fmt-sep"></div>
+        <button class="fmt-btn" onclick="fmt('h1')">H1</button>
+        <button class="fmt-btn" onclick="fmt('h2')">H2</button>
+        <button class="fmt-btn" onclick="fmt('h3')">H3</button>
+        <div class="fmt-sep"></div>
+        <button class="fmt-btn" onclick="fmt('ul')">• List</button>
+        <button class="fmt-btn" onclick="fmt('ol')">1. List</button>
+        <button class="fmt-btn" onclick="fmt('hr')">─ Line</button>
+        <div class="fmt-sep"></div>
+        <button class="fmt-btn" onclick="insertSOPTemplate()">📋 SOP Template</button>
+      </div>
+      <div class="editor-body">
+        <div id="editor" contenteditable="true" spellcheck="true" oninput="markUnsaved()"></div>
+      </div>
+      <div class="status-bar">
+        <span id="statusText" class="status-saved">● Saved</span>
+        <span id="wordCount">0 words</span>
+        <span id="verBadge" class="ver-badge">v1</span>
+        <span id="lastModified"></span>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- New Doc Modal -->
+<div class="modal-overlay hidden" id="newModal" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="modal-title">New Document</div>
+    <div class="form-group">
+      <label class="form-label">TITLE</label>
+      <input class="form-input" id="newTitle" placeholder="e.g. Employee Onboarding" onkeydown="if(event.key==='Enter')createDoc()">
+    </div>
+    <div class="form-group">
+      <label class="form-label">TYPE</label>
+      <select class="form-select" id="newType">
+        <option value="doc">📄 Document</option>
+        <option value="sop">📋 Standard Operating Procedure</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">CATEGORY (optional)</label>
+      <input class="form-input" id="newCategory" placeholder="e.g. HR, Operations, Finance">
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModalById('newModal')">Cancel</button>
+      <button class="btn btn-primary" id="createBtn" onclick="createDoc()">Create →</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+// ── Config ─────────────────────────────────────────────────
+const API = 'http://localhost:3001/api';
+
+// ── State ──────────────────────────────────────────────────
+let docs = [];
+let currentId = null;
+let unsaved = false;
+let filterMode = 'all';
+let saveTimeout = null;
+let searchTimeout = null;
+
+// ── Init ───────────────────────────────────────────────────
+(async () => {
+  await checkApiHealth();
+  await loadDocs();
+})();
+
+// ── API Health ─────────────────────────────────────────────
+async function checkApiHealth() {
+  const el = document.getElementById('apiStatus');
+  try {
+    const r = await fetch('http://localhost:3001/health', { signal: AbortSignal.timeout(3000) });
+    if (r.ok) {
+      el.textContent = '⬤ API online';
+      el.className = 'api-status online';
+    } else throw new Error();
+  } catch {
+    el.textContent = '⬤ API offline';
+    el.className = 'api-status offline';
+    toast('Cannot reach API at localhost:3001. Is the server running?', 'error');
+  }
+}
+
+// ── HTTP helpers ───────────────────────────────────────────
+async function apiFetch(path, opts = {}) {
+  startLoading();
+  try {
+    const res = await fetch(API + path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...opts,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(err.error || 'Request failed');
+    }
+    return await res.json();
+  } finally {
+    stopLoading();
+  }
+}
+
+function startLoading() {
+  const b = document.getElementById('loadingBar');
+  b.className = 'loading-bar active';
+}
+function stopLoading() {
+  const b = document.getElementById('loadingBar');
+  b.className = 'loading-bar done';
+  setTimeout(() => b.className = 'loading-bar', 600);
+}
+
+// ── Load docs list ─────────────────────────────────────────
+async function loadDocs(filter) {
+  try {
+    let url = '/docs';
+    if (filter && filter !== 'all') url += `?type=${filter}`;
+    docs = await apiFetch(url);
+    renderList();
+  } catch (e) {
+    document.getElementById('docList').innerHTML =
+      `<div class="empty-sidebar">⚠️ Could not load docs.<br>${e.message}</div>`;
+  }
+}
+
+// ── Search ─────────────────────────────────────────────────
+function handleSearch() {
+  clearTimeout(searchTimeout);
+  const q = document.getElementById('searchInput').value.trim();
+  if (!q) return loadDocs(filterMode === 'all' ? null : filterMode);
+  searchTimeout = setTimeout(async () => {
+    try {
+      docs = await apiFetch(`/docs/search?q=${encodeURIComponent(q)}`);
+      if (filterMode !== 'all') docs = docs.filter(d => d.type === filterMode);
+      renderList();
+    } catch (e) { toast(e.message, 'error'); }
+  }, 350);
+}
+
+// ── Render sidebar ─────────────────────────────────────────
+function renderList() {
+  const list = document.getElementById('docList');
+  if (!docs.length) {
+    list.innerHTML = `<div class="empty-sidebar">No documents yet.<br>Create one to get started.</div>`;
+    return;
+  }
+  list.innerHTML = docs.map(d => `
+    <div class="doc-item ${d.id === currentId ? 'active' : ''}" onclick="openDoc('${d.id}')">
+      <div class="doc-item-title">${esc(d.title) || 'Untitled'}</div>
+      <div class="doc-item-meta">
+        <span class="tag ${d.type}">${d.type === 'sop' ? 'SOP' : 'DOC'}</span>
+        <span class="doc-date">${relTime(d.updatedAt)}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function setFilter(mode, el) {
+  filterMode = mode;
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('searchInput').value = '';
+  loadDocs(mode === 'all' ? null : mode);
+}
+
+// ── Open doc ───────────────────────────────────────────────
+async function openDoc(id) {
+  if (unsaved && currentId) await autoSave();
+  try {
+    const doc = await apiFetch(`/docs/${id}`);
+    currentId = id;
+    document.getElementById('welcomeState').classList.add('hidden');
+    document.getElementById('editorState').classList.remove('hidden');
+    document.getElementById('docTitle').value = doc.title;
+    document.getElementById('docType').value = doc.type;
+    document.getElementById('editor').innerHTML = doc.content || '';
+    unsaved = false;
+    updateStatus('saved');
+    updateWordCount();
+    document.getElementById('verBadge').textContent = `v${doc.version}`;
+    document.getElementById('lastModified').textContent = 'Updated ' + relTime(doc.updatedAt);
+    renderList();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ── Create doc ─────────────────────────────────────────────
+function openNewModal(type) {
+  document.getElementById('newModal').classList.remove('hidden');
+  document.getElementById('newType').value = type;
+  document.getElementById('newTitle').value = '';
+  document.getElementById('newCategory').value = '';
+  setTimeout(() => document.getElementById('newTitle').focus(), 80);
+}
+
+async function createDoc() {
+  const title    = document.getElementById('newTitle').value.trim() || 'Untitled';
+  const type     = document.getElementById('newType').value;
+  const category = document.getElementById('newCategory').value.trim() || null;
+  const btn      = document.getElementById('createBtn');
+
+  btn.disabled = true;
+  btn.textContent = 'Creating…';
+  try {
+    const doc = await apiFetch('/docs', {
+      method: 'POST',
+      body: JSON.stringify({
+        title, type, category,
+        content: type === 'sop' ? getSOPTemplate(title) : '',
+      }),
+    });
+    closeModalById('newModal');
+    await loadDocs(filterMode === 'all' ? null : filterMode);
+    openDoc(doc.id);
+    toast('Document created ✓', 'success');
+  } catch (e) {
+    toast(e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Create →';
+  }
+}
+
+// ── Save ───────────────────────────────────────────────────
+async function saveCurrentDoc() {
+  if (!currentId) return;
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true;
+  updateStatus('saving');
+  try {
+    const doc = await apiFetch(`/docs/${currentId}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        title:   document.getElementById('docTitle').value.trim() || 'Untitled',
+        type:    document.getElementById('docType').value,
+        content: document.getElementById('editor').innerHTML,
+      }),
+    });
+    unsaved = false;
+    updateStatus('saved');
+    document.getElementById('verBadge').textContent = `v${doc.version}`;
+    document.getElementById('lastModified').textContent = 'Updated ' + relTime(doc.updatedAt);
+    await loadDocs(filterMode === 'all' ? null : filterMode);
+    toast('Saved ✓', 'success');
+  } catch (e) {
+    toast(e.message, 'error');
+    updateStatus('unsaved');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function autoSave() {
+  if (!currentId || !unsaved) return;
+  try {
+    await apiFetch(`/docs/${currentId}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        title:   document.getElementById('docTitle').value.trim() || 'Untitled',
+        type:    document.getElementById('docType').value,
+        content: document.getElementById('editor').innerHTML,
+      }),
+    });
+    unsaved = false;
+    updateStatus('saved');
+    await loadDocs(filterMode === 'all' ? null : filterMode);
+  } catch { /* silent */ }
+}
+
+function markUnsaved() {
+  unsaved = true;
+  updateStatus('unsaved');
+  updateWordCount();
+  clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(autoSave, 2500);
+}
+
+function updateStatus(state) {
+  const s = document.getElementById('statusText');
+  if (state === 'saved')   { s.textContent = '● Saved';         s.className = 'status-saved'; }
+  if (state === 'unsaved') { s.textContent = '● Unsaved';       s.className = 'status-unsaved'; }
+  if (state === 'saving')  { s.textContent = '● Saving…';       s.className = 'status-saving'; }
+}
+
+function updateWordCount() {
+  const t = document.getElementById('editor').innerText || '';
+  const w = t.trim() ? t.trim().split(/\s+/).length : 0;
+  document.getElementById('wordCount').textContent = w + ' word' + (w !== 1 ? 's' : '');
+}
+
+// ── Delete ─────────────────────────────────────────────────
+async function deleteCurrentDoc() {
+  if (!currentId) return;
+  if (!confirm('Delete this document? This cannot be undone.')) return;
+  try {
+    await apiFetch(`/docs/${currentId}`, { method: 'DELETE' });
+    currentId = null;
+    unsaved = false;
+    document.getElementById('editorState').classList.add('hidden');
+    document.getElementById('welcomeState').classList.remove('hidden');
+    await loadDocs(filterMode === 'all' ? null : filterMode);
+    toast('Document deleted', 'error');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ── Formatting ─────────────────────────────────────────────
+function fmt(type) {
+  document.getElementById('editor').focus();
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return;
+  const selected = sel.getRangeAt(0).toString();
+  if (type === 'ul') { document.execCommand('insertUnorderedList'); return; }
+  if (type === 'ol') { document.execCommand('insertOrderedList');   return; }
+  const map = {
+    bold:      ['<strong>','</strong>'],
+    italic:    ['<em>','</em>'],
+    underline: ['<u>','</u>'],
+    h1:        ['<h1 style="font-size:1.8em;margin:12px 0 6px">','</h1>'],
+    h2:        ['<h2 style="font-size:1.3em;margin:10px 0 5px">','</h2>'],
+    h3:        ['<h3 style="font-size:1.1em;margin:8px 0 4px">','</h3>'],
+    hr:        ['<hr style="border:none;border-top:1px solid #2e2e38;margin:14px 0">',''],
+  };
+  const [o, c] = map[type] || ['',''];
+  document.execCommand('insertHTML', false, o + (selected || 'text') + c);
+  markUnsaved();
+}
+
+function insertSOPTemplate() {
+  const title = document.getElementById('docTitle').value || 'Process';
+  document.getElementById('editor').innerHTML = getSOPTemplate(title);
+  markUnsaved();
+}
+
+function getSOPTemplate(title) {
+  return `<h1 style="font-family:'Instrument Serif',serif;font-size:1.8em;margin-bottom:6px">${esc(title)}</h1>
+<p style="color:#8a8a9a;font-size:0.85em;margin-bottom:22px">SOP · Created ${new Date().toLocaleDateString()}</p>
+<h2 style="font-size:1.2em;margin:14px 0 5px;color:#e8c97e">1. Purpose</h2>
+<p>Describe the purpose and what this SOP achieves.</p>
+<h2 style="font-size:1.2em;margin:14px 0 5px;color:#e8c97e">2. Scope</h2>
+<p>Define who this SOP applies to and when it should be used.</p>
+<h2 style="font-size:1.2em;margin:14px 0 5px;color:#e8c97e">3. Responsibilities</h2>
+<ul><li><strong>Role 1:</strong> Description</li><li><strong>Role 2:</strong> Description</li></ul>
+<h2 style="font-size:1.2em;margin:14px 0 5px;color:#e8c97e">4. Procedure</h2>
+<ol><li><strong>Step 1:</strong> Describe the first step.</li><li><strong>Step 2:</strong> Describe the second step.</li><li><strong>Step 3:</strong> Describe the third step.</li></ol>
+<h2 style="font-size:1.2em;margin:14px 0 5px;color:#e8c97e">5. References</h2>
+<p>List any related documents or resources.</p>
+<h2 style="font-size:1.2em;margin:14px 0 5px;color:#e8c97e">6. Revision History</h2>
+<p>v1.0 — ${new Date().toLocaleDateString()} — Initial version</p>`;
+}
+
+// ── Modal ──────────────────────────────────────────────────
+function closeModal(e) { if (e.target.classList.contains('modal-overlay')) e.target.classList.add('hidden'); }
+function closeModalById(id) { document.getElementById(id).classList.add('hidden'); }
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.querySelectorAll('.modal-overlay').forEach(m => m.classList.add('hidden'));
+  if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveCurrentDoc(); }
+});
+
+// ── Toast ──────────────────────────────────────────────────
+function toast(msg, type = 'success') {
+  const c = document.getElementById('toastContainer');
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+// ── Helpers ────────────────────────────────────────────────
+function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function relTime(ts) {
+  const d = new Date(ts), diff = Date.now() - d;
+  if (diff < 60000)    return 'just now';
+  if (diff < 3600000)  return Math.floor(diff/60000) + 'm ago';
+  if (diff < 86400000) return Math.floor(diff/3600000) + 'h ago';
+  return d.toLocaleDateString('en-US', { month:'short', day:'numeric' });
+}
+</script>
+</body>
+</html>
